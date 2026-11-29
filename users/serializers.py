@@ -22,7 +22,10 @@ class UserSerializer(serializers.Serializer):
 	email = serializers.EmailField(max_length=254)
 	# write_only: the field mirrors User.password, so serialising it handed
 	# out the stored hash on every read.
-	password = serializers.CharField(write_only=True)
+	# trim_whitespace=False: DRF trims by default, so the password saved was
+	# not the one the user chose whenever it began or ended with a space, and
+	# Basic auth and the admin login, which do not trim, rejected it as typed.
+	password = serializers.CharField(write_only=True, trim_whitespace=False)
 
 	def __init__(self, *args, **kwargs):
 		super(UserSerializer, self).__init__(*args, **kwargs)
