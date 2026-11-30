@@ -405,3 +405,56 @@ class ProfileUpdateKeepsTheSessionTestCase(TestCase):
 
 		self.assertEqual(response.status_code, 400)
 		self.assertIn('password', response.json())
+
+
+class PasswordWhitespaceTestCase(TestCase):
+	"""
+	A password is exactly what was typed. Django's forms.CharField strips
+	whitespace by default and DRF's CharField trims it, so /login compared
+	"  secret  " as "secret" and the API stored it that way. A password with
+	leading or trailing spaces set by createsuperuser, changepassword or the
+	admin - none of which strip - could never log in through /login, and one
+	chosen through the API was not the one saved: Basic auth and the admin
+	login, which do not strip either, rejected it as typed.
+	"""
+
+	def test_login_uses_the_password_exactly_as_typed(self):
+		password = '  ' + valid_password() + '  '
+		User.objects.create_user('anaruiz', 'ana@example.com', password)
+
+		response = self.client.post(reverse('users_login'), {'usr': 'anaruiz', 'pwd': password})
+		self.assertRedirects(response, reverse('photos_home'), fetch_redirect_response=False)
+
+		self.client.post(reverse('users_logout'))
+		response = Client().post(reverse('users_login'), {'usr': 'anaruiz', 'pwd': password.strip()})
+		self.assertEqual(response.status_code, 200)
+		self.assertContains(response, 'Invalid username or password')
+
+	def test_signing_up_saves_the_password_exactly_as_sent(self):
+		password = ' ' + valid_password() + ' '
+
+		response = Client().post(reverse('user_list_api'), {
+			'first_name': 'Ana', 'last_name': 'Ruiz', 'username': 'anaruiz',
+			'email': 'ana@example.com', 'password': password,
+		}, content_type='application/json')
+
+		self.assertEqual(response.status_code, 201, response.content)
+		user = User.objects.get(username='anaruiz')
+		self.assertTrue(user.check_password(password))
+		self.assertFalse(user.check_password(password.strip()))
+
+	def test_a_password_saved_trimmed_still_logs_in_as_it_was_typed(self):
+		"""
+		Accounts created through the API while it trimmed the password have the
+		trimmed one stored, and /login trimmed what was typed too, so the
+		password "as chosen", spaces included, has always worked here. Without
+		a fallback those users were locked out by the fix above.
+		"""
+		password = valid_password()
+		User.objects.create_user('anaruiz', 'ana@example.com', password)
+
+		response = self.client.post(reverse('users_login'), {'usr': 'anaruiz', 'pwd': ' ' + password + '  '})
+		self.assertRedirects(response, reverse('photos_home'), fetch_redirect_response=False)
+
+		response = Client().post(reverse('users_login'), {'usr': 'anaruiz', 'pwd': password + 'x '})
+		self.assertContains(response, 'Invalid username or password')

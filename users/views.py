@@ -29,6 +29,12 @@ class LoginView(View):
 			password = form.cleaned_data.get('pwd')
 			user = authenticate(username=username, password=password)
 
+			if user is None and password != password.strip():
+				# Accounts created through the API while it trimmed passwords have
+				# the trimmed one stored, and this form trimmed what was typed too:
+				# typed with its spaces, that password has always logged in here.
+				user = authenticate(username=username, password=password.strip())
+
 			if user is None:
 				error_msg.append('Invalid username or password')
 			else:

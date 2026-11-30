@@ -117,3 +117,35 @@ class MigrationsUpToDateTestCase(TestCase):
 			call_command('makemigrations', '--check', '--dry-run', stdout=output, stderr=output)
 		except SystemExit:
 			self.fail('Model changes without a migration:\n' + output.getvalue())
+
+
+class AllowedHostsTestCase(SimpleTestCase):
+	"""
+	DJANGO_ALLOWED_HOSTS is a comma-separated list, and "example.com,
+	www.example.com" is the natural way to write one. The entries were not
+	stripped, so the second kept its leading space, matched no Host header and
+	every request to it answered 400 - with an error saying to add a host that
+	was already in the variable.
+	"""
+
+	PRINT_HOSTS = 'import frikr.settings as s; print(s.ALLOWED_HOSTS)'
+
+	def hosts(self, value):
+		environment = {
+			key: val for key, val in os.environ.items()
+			if not key.startswith('DJANGO_')
+		}
+		environment['DJANGO_ALLOWED_HOSTS'] = value
+		result = subprocess.run(
+			[sys.executable, '-c', self.PRINT_HOSTS],
+			cwd=settings.BASE_DIR, env=environment, capture_output=True, text=True,
+		)
+		self.assertEqual(result.returncode, 0, result.stderr)
+		return result.stdout.strip()
+
+	def test_spaces_around_the_commas_are_ignored(self):
+		self.assertEqual(self.hosts(' example.com, www.example.com ,, '), "['example.com', 'www.example.com']")
+
+	def test_an_unset_or_blank_variable_allows_no_host(self):
+		self.assertEqual(self.hosts(''), '[]')
+		self.assertEqual(self.hosts(' , '), '[]')

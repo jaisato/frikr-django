@@ -42,7 +42,9 @@ if not DEBUG and SECRET_KEY == INSECURE_DEVELOPMENT_SECRET_KEY:
 
 # With DEBUG off Django requires this to be populated, so keep it in the
 # environment too: DJANGO_ALLOWED_HOSTS="example.com,www.example.com"
-ALLOWED_HOSTS = [h for h in os.environ.get('DJANGO_ALLOWED_HOSTS', '').split(',') if h]
+# Each entry is stripped: written "example.com, www.example.com", the second
+# host kept its leading space, matched no Host header and answered 400.
+ALLOWED_HOSTS = [h.strip() for h in os.environ.get('DJANGO_ALLOWED_HOSTS', '').split(',') if h.strip()]
 
 
 def env_flag(name, default):
