@@ -442,3 +442,19 @@ class PasswordWhitespaceTestCase(TestCase):
 		user = User.objects.get(username='anaruiz')
 		self.assertTrue(user.check_password(password))
 		self.assertFalse(user.check_password(password.strip()))
+
+	def test_a_password_saved_trimmed_still_logs_in_as_it_was_typed(self):
+		"""
+		Accounts created through the API while it trimmed the password have the
+		trimmed one stored, and /login trimmed what was typed too, so the
+		password "as chosen", spaces included, has always worked here. Without
+		a fallback those users were locked out by the fix above.
+		"""
+		password = valid_password()
+		User.objects.create_user('anaruiz', 'ana@example.com', password)
+
+		response = self.client.post(reverse('users_login'), {'usr': 'anaruiz', 'pwd': ' ' + password + '  '})
+		self.assertRedirects(response, reverse('photos_home'), fetch_redirect_response=False)
+
+		response = Client().post(reverse('users_login'), {'usr': 'anaruiz', 'pwd': password + 'x '})
+		self.assertContains(response, 'Invalid username or password')
