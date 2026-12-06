@@ -10,7 +10,8 @@
     <img src="{{ photo.url }}" alt="{{ photo.name }}" class="img-rounded center-block" height="50%" width="50%">
     <p class="text-info col-md-offset-2" style="margin-top: 30px">
         <strong>Descripción:</strong>
-        {{ photo.description}}
+        {# description admite NULL y la API lo acepta ("description": null), mientras que el formulario guarda "". Sin default_if_none, una foto subida así mostraba la palabra "None". #}
+        {{ photo.description|default_if_none:"" }}
     </p>
     <p class="text-info col-md-offset-2" style="margin-top: 15px">
         <strong>Autor:</strong>

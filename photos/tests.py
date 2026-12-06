@@ -112,3 +112,34 @@ class PhotoListPagesTest(TestCase):
 		self.assertEqual([p.name for p in first.context['user_photos']], ['pub%d' % i for i in range(11, 1, -1)])
 		self.assertEqual([p.name for p in second.context['user_photos']], ['pub1', 'pub0'])
 		self.assertContains(first, 'href="?page=2"')
+
+
+class PhotoDetailNullDescriptionTest(TestCase):
+	"""
+	Photo.description admits NULL and the API accepts "description": null,
+	while the form saves an empty string. The detail page printed a NULL
+	description as the word "None".
+	"""
+
+	password = 'S3gura-Clave-123'
+
+	def test_a_null_description_sent_through_the_api_is_shown_empty(self):
+		User.objects.create_user('elena', 'elena@example.com', self.password)
+		self.client.login(username='elena', password=self.password)
+		response = self.client.post('/api/1.0/photos', {
+			'name': 'sin descripcion', 'url': 'http://example.com/e.jpg', 'license': 'CC', 'description': None,
+		}, content_type='application/json')
+		self.assertEqual(response.status_code, 201)
+		self.assertIsNone(Photo.objects.get(pk=response.json()['id']).description)
+
+		detail = self.client.get('/photos/%d' % response.json()['id'])
+
+		self.assertEqual(detail.status_code, 200)
+		self.assertNotContains(detail, 'None')
+
+	def test_a_description_is_still_shown(self):
+		owner = User.objects.create_user('fede', 'fede@example.com', self.password)
+		photo = Photo.objects.create(owner=owner, name='con descripcion', url='http://example.com/f.jpg',
+			license='CC', visibility=PUBLIC, description='Una foto con texto')
+
+		self.assertContains(self.client.get('/photos/%d' % photo.pk), 'Una foto con texto')
