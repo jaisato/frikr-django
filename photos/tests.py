@@ -143,3 +143,47 @@ class PhotoDetailNullDescriptionTest(TestCase):
 			license='CC', visibility=PUBLIC, description='Una foto con texto')
 
 		self.assertContains(self.client.get('/photos/%d' % photo.pk), 'Una foto con texto')
+
+
+class CreatePhotoPostRedirectGetTest(TestCase):
+	"""
+	Saving the form answers with a redirect to an empty form (Post/Redirect/
+	Get). The page used to be rendered from the POST itself, with the form
+	still bound to the data just saved, so sending it again - the button or a
+	reload - saved the same photo twice.
+	"""
+
+	password = 'S3gura-Clave-123'
+
+	def setUp(self):
+		self.user = User.objects.create_user('gema', 'gema@example.com', self.password)
+		self.client.login(username='gema', password=self.password)
+		self.data = {'name': 'nueva', 'url': 'http://example.com/n.jpg', 'license': 'CC',
+			'visibility': PUBLIC, 'description': ''}
+
+	def test_a_saved_photo_redirects_to_an_empty_form_with_its_link(self):
+		response = self.client.post('/photos/new', self.data)
+		photo = Photo.objects.get(name='nueva')
+
+		self.assertRedirects(response, '/photos/new?saved=%d' % photo.pk)
+		page = self.client.get(response['Location'])
+		self.assertContains(page, 'href="/photos/%d"' % photo.pk)
+		self.assertFalse(page.context['form'].is_bound)
+		self.assertEqual(photo.owner, self.user)
+
+	def test_an_invalid_form_is_shown_again_with_its_errors_and_saves_nothing(self):
+		response = self.client.post('/photos/new', dict(self.data, url='no es una url'))
+
+		self.assertEqual(response.status_code, 200)
+		self.assertIn('url', response.context['form'].errors)
+		self.assertNotContains(response, 'Guardado')
+		self.assertFalse(Photo.objects.exists())
+
+	def test_the_success_message_only_names_an_own_photo(self):
+		other = User.objects.create_user('hugo', 'hugo@example.com', self.password)
+		foreign = Photo.objects.create(owner=other, name='ajena', url='http://example.com/h.jpg', license='CC')
+
+		for saved in (str(foreign.pk), 'abc', '', '-1', '9' * 30, '9' * 5000):
+			response = self.client.get('/photos/new', {'saved': saved})
+			self.assertEqual(response.status_code, 200, saved[:40])
+			self.assertNotContains(response, 'Guardado', msg_prefix=saved[:40])

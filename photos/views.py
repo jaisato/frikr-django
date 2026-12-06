@@ -2,7 +2,7 @@
 from __future__ import unicode_literals
 
 from django.contrib.auth.decorators import login_required
-from django.shortcuts import render
+from django.shortcuts import render, redirect
 from django.http import HttpResponseNotFound
 from django.urls import reverse
 from django.utils.decorators import method_decorator
@@ -91,7 +91,8 @@ class CreateView(View):
 		:return:
 		"""
 		context = {
-			'form': PhotoForm()
+			'form': PhotoForm(),
+			'saved_photo_url': self.saved_photo_url(request)
 		}
 		return render(request, 'photos/new_photo.html', context)
 
@@ -102,27 +103,42 @@ class CreateView(View):
 		:param request:
 		:return:
 		"""
-		saved_photo_url = None
 		photo_with_owner = Photo()
 		photo_with_owner.owner = request.user
 		form = PhotoForm(request.POST, instance=photo_with_owner)
 
 		if form.is_valid():
 			photo = form.save() # genera el objeto del formulario, lo guarda en BD y lo devuelve
-			# The view used to assemble the <a> tag itself and the template
-			# rendered it through |safe, which switches autoescaping off for
-			# whatever the string happens to contain. Nothing user-supplied was
-			# in it today, but adding the photo's own name to that message -
-			# the obvious next edit - would have been stored XSS. The view now
-			# passes the URL and the template builds the link, so escaping stays
-			# on.
-			saved_photo_url = reverse('photo_detail', args=[photo.pk])
+			# Post/Redirect/Get. The page used to be rendered straight from the
+			# POST, with the form still bound to the data just saved: pressing
+			# "Crear Foto" again, or reloading the page and accepting the
+			# browser's resubmit prompt, sent the same POST and saved the same
+			# photo a second time. After the redirect the form is empty and a
+			# reload is a plain GET.
+			return redirect('{0}?saved={1}'.format(reverse('photo_create'), photo.pk))
 
-		context = {
-			'form': form,
-			'saved_photo_url': saved_photo_url
-		}
-		return render(request, 'photos/new_photo.html', context)
+		return render(request, 'photos/new_photo.html', {'form': form})
+
+	@staticmethod
+	def saved_photo_url(request):
+		"""
+		The link for the success message after a redirect from post(), or None.
+
+		?saved= comes from the query string, so it is only trusted to name one
+		of the user's own photos: anything else - another user's photo, a value
+		that is not a number - shows no message rather than claiming a save
+		that did not happen. The template builds the <a> from this URL, so
+		autoescaping stays on (the message used to go through |safe).
+		"""
+		try:
+			photo_id = int(request.GET.get('saved', ''))
+		except ValueError:
+			return None
+
+		if not Photo.objects.filter(pk=photo_id, owner=request.user).exists():
+			return None
+
+		return reverse('photo_detail', args=[photo_id])
 
 
 class PhotoListView(View, PhotosQuerySet):
